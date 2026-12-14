@@ -2,6 +2,20 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.15.1](https://github.com/RustyNova016/musicbrainz_rs/compare/v0.15.0...v0.15.1) - 2026-12-14
+
+### Other
+
+- Merge pull request #290 from RustyNova016/renovate/lock-file-maintenance
+- Merge pull request #284 from RustyNova016/renovate/release-plz-action-0.x
+- Merge pull request #285 from RustyNova016/renovate/ubuntu-26.x
+- Merge pull request #291 from RustyNova016/renovate/actions-create-github-app-token-3.x
+- *(deps)* update release-plz/action action to v0.5.149
+- *(deps)* update dependency ubuntu to v26
+- *(deps)* update cachix/install-nix-action action to v32
+- *(deps)* update actions/create-github-app-token action to v3.4.0
+- *(deps)* lock file maintenance
+
 ## [0.15.0](https://github.com/RustyNova016/musicbrainz_rs/compare/v0.14.0...v0.15.0) - 2026-11-30
 
 ### Added
