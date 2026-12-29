@@ -601,6 +601,42 @@ impl From<MusicalKey> for String {
     }
 }
 
+fn deserialize_work_attributes<'de, D>(
+    deserializer: D,
+) -> Result<Option<Vec<WorkAttribute>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let attributes = Option::<Vec<serde_json::Value>>::deserialize(deserializer)?;
+    attributes
+        .map(|attributes| {
+            attributes
+                .into_iter()
+                .map(|mut attribute| {
+                    let original_error = match WorkAttribute::deserialize(&attribute) {
+                        Ok(attribute) => return Ok(attribute),
+                        Err(error) => error.to_string(),
+                    };
+
+                    // Adjacent tagging makes Serde expect unit content for its catch-all variant.
+                    // Unknown MusicBrainz attribute types still commonly include a string value.
+                    if let Some(object) = attribute.as_object_mut() {
+                        object.remove("value");
+                        if matches!(
+                            WorkAttribute::deserialize(&attribute),
+                            Ok(WorkAttribute::UnrecognizedAttribute)
+                        ) {
+                            return Ok(WorkAttribute::UnrecognizedAttribute);
+                        }
+                    }
+
+                    Err(<D::Error as serde::de::Error>::custom(original_error))
+                })
+                .collect()
+        })
+        .transpose()
+}
+
 /// In MusicBrainz terminology, a work is a distinct intellectual or artistic creation, which can be
 /// expressed in the form of one or more audio recordings. While a work in MusicBrainz is usually
 /// musical in nature, it is not necessarily so. For example, a work could be a novel, play,
@@ -623,6 +659,7 @@ pub struct Work {
     pub language: Option<String>,
     pub languages: Option<Vec<String>>,
     pub iswcs: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "deserialize_work_attributes")]
     pub attributes: Option<Vec<WorkAttribute>>,
     /// The disambiguation comments are fields in the database used to help distinguish identically
     /// named artists, labels and other entities.
@@ -704,3 +741,50 @@ impl_includes!(
 
 // Relationships includes
 impl_relations_includes!(Work);
+
+#[cfg(test)]
+mod work_attribute_deserialization_tests {
+    use super::{Work, WorkAttribute};
+
+    #[test]
+    fn unknown_work_attribute_with_string_value_is_accepted() {
+        let work: Work = serde_json::from_value(serde_json::json!({
+            "id": "test",
+            "title": "test work",
+            "attributes": [
+                {"type": "New society ID", "value": "00175674927"},
+                {"type": "AACIMH ID", "value": "known-id"}
+            ]
+        }))
+        .unwrap();
+
+        assert_eq!(
+            work.attributes,
+            Some(vec![
+                WorkAttribute::UnrecognizedAttribute,
+                WorkAttribute::AacimhId("known-id".to_string()),
+            ])
+        );
+    }
+
+    #[test]
+    fn invalid_known_work_attribute_value_is_rejected() {
+        let work = serde_json::from_value::<Work>(serde_json::json!({
+            "id": "test",
+            "title": "test work",
+            "attributes": [{"type": "AACIMH ID", "value": 123}]
+        }));
+
+        assert!(work.is_err());
+    }
+
+    #[test]
+    fn missing_and_null_work_attributes_remain_none() {
+        let missing: Work = serde_json::from_str(r#"{"id":"test","title":"test work"}"#).unwrap();
+        let null: Work =
+            serde_json::from_str(r#"{"id":"test","title":"test work","attributes":null}"#).unwrap();
+
+        assert_eq!(missing.attributes, None);
+        assert_eq!(null.attributes, None);
+    }
+}
